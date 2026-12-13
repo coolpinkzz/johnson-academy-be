@@ -3,6 +3,7 @@ import { password, objectId, rollNumber } from '../validate/custom.validation';
 import { NewCreatedUser } from './user.interfaces';
 import { BRANCH_QUERY_VALUES } from './rollNumber.util';
 import { roles } from '../../config/roles';
+import { DEACTIVATION_REASON_MAX_LENGTH } from './user.constants';
 import { studentAdmissionCreateFields, studentAdmissionUpdateFields } from './admission.validation';
 
 const branchAccessNumbers = BRANCH_QUERY_VALUES.map((v) => Number(v));
@@ -26,7 +27,17 @@ const profileCardGuardianInput = Joi.object({
 });
 
 const createUserBody: Record<
-  keyof Omit<NewCreatedUser, 'classes' | 'courses' | 'progress' | 'isCompleteProfile' | 'isProfileCardComplete'>,
+  keyof Omit<
+    NewCreatedUser,
+    | 'classes'
+    | 'courses'
+    | 'progress'
+    | 'isCompleteProfile'
+    | 'isProfileCardComplete'
+    | 'deactivatedAt'
+    | 'deactivatedBy'
+    | 'deactivationReason'
+  >,
   any
 > = {
   email: Joi.string().required().email(),
@@ -138,6 +149,21 @@ export const updateUser = {
       guardians: Joi.array().max(3).items(guardianInput),
     })
     .min(1),
+};
+
+export const deactivateUser = {
+  params: Joi.object().keys({
+    userId: Joi.string().custom(objectId).required(),
+  }),
+  body: Joi.object().keys({
+    reason: Joi.string().trim().max(DEACTIVATION_REASON_MAX_LENGTH).allow(''),
+  }),
+};
+
+export const activateUser = {
+  params: Joi.object().keys({
+    userId: Joi.string().custom(objectId).required(),
+  }),
 };
 
 export const completeProfileCard = {

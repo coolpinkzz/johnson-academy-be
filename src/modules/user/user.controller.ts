@@ -65,6 +65,31 @@ const assertCanViewStudent = (actor: IUserDoc | undefined, rollNumber?: string |
   }
 };
 
+/**
+ * Who may activate/deactivate whom:
+ * - only staff (admin / aqsd / master), never on their own account
+ * - students: only within the actor's branch access
+ * - other staff accounts: master only
+ */
+const assertCanChangeActiveStatus = (actor: IUserDoc | undefined, target: IUserDoc): void => {
+  if (!actor) {
+    throw new ApiError(httpStatus.UNAUTHORIZED, 'Please authenticate');
+  }
+  if (!isStaffRole(actor.role)) {
+    throw new ApiError(httpStatus.FORBIDDEN, 'Only staff can change account status');
+  }
+  if (actor._id.equals(target._id)) {
+    throw new ApiError(httpStatus.BAD_REQUEST, 'You cannot change the status of your own account');
+  }
+  if (target.role === 'student') {
+    assertCanViewStudent(actor, target.rollNumber);
+    return;
+  }
+  if (isStaffRole(target.role) && actor.role !== 'master') {
+    throw new ApiError(httpStatus.FORBIDDEN, 'Only master can change the status of staff accounts');
+  }
+};
+
 const applyStudentBranchAccess = (req: Request, filter: Record<string, any>) => {
   if (filter['role'] !== 'student') {
     return;
@@ -104,7 +129,7 @@ export const createUser = catchAsync(async (req: Request, res: Response) => {
 });
 
 export const getUsers = catchAsync(async (req: Request, res: Response) => {
-  const filter = pick(req.query, ['name', 'role', 'rollNumber', 'branch']);
+  const filter = pick(req.query, ['name', 'role', 'rollNumber', 'branch', 'isActive']);
   applyStudentBranchAccess(req, filter);
   const options: IOptions = pick(req.query, ['sortBy', 'limit', 'page', 'projectBy']);
   const result = await userService.queryUsers(filter, options);
@@ -169,7 +194,24 @@ export const updateUser = catchAsync(async (req: Request, res: Response) => {
     throw new ApiError(httpStatus.FORBIDDEN, 'Only master can update branch access');
   }
 
-  const user = await userService.updateUserById(targetUserId, req.body);
+  // Account status is never written as a plain field: it must go through the status service so
+  // sessions are revoked and the change is audited.
+  const { isActive, ...profileChanges } = req.body;
+  if (isActive !== undefined) {
+    const target = await userService.getUserById(targetUserId);
+    if (!target) {
+      throw new ApiError(httpStatus.NOT_FOUND, 'User not found');
+    }
+    if ((target.isActive !== false) !== isActive) {
+      assertCanChangeActiveStatus(actor, target);
+      await userService.setUserActiveStatus(targetUserId, { isActive, actorId: actor._id });
+    }
+  }
+
+  const user =
+    Object.keys(profileChanges).length > 0
+      ? await userService.updateUserById(targetUserId, profileChanges)
+      : await userService.getUserById(targetUserId);
   res.send(user);
 });
 
@@ -255,6 +297,35 @@ export const completeProfileCard = catchAsync(async (req: Request, res: Response
   res.send(user);
 });
 
+const changeStudentActiveStatus = async (req: Request, res: Response, isActive: boolean) => {
+  const userId = req.params['userId'];
+  if (typeof userId !== 'string') {
+    return;
+  }
+
+  const targetUserId = new mongoose.Types.ObjectId(userId);
+  const target = await userService.getUserById(targetUserId);
+  if (!target) {
+    throw new ApiError(httpStatus.NOT_FOUND, 'User not found');
+  }
+  // The status service is role-agnostic; this endpoint is deliberately limited to students.
+  if (target.role !== 'student') {
+    throw new ApiError(httpStatus.BAD_REQUEST, 'User must be a student');
+  }
+  assertCanChangeActiveStatus(req.user, target);
+
+  const student = await userService.setUserActiveStatus(targetUserId, {
+    isActive,
+    actorId: req.user._id,
+    reason: req.body?.reason,
+  });
+  res.send(student);
+};
+
+export const deactivateStudent = catchAsync((req: Request, res: Response) => changeStudentActiveStatus(req, res, false));
+
+export const activateStudent = catchAsync((req: Request, res: Response) => changeStudentActiveStatus(req, res, true));
+
 /**
  * Delete user with cascade deletion
  * This will delete the user and all related records in other collections
@@ -294,7 +365,8 @@ export const getTeachersByDepartment = catchAsync(async (req: Request, res: Resp
 export const getUserByStudentId = catchAsync(async (req: Request, res: Response) => {
   const { studentId } = req.params;
   if (typeof studentId === 'string') {
-    const user = await userService.getUserByStudentId(studentId);
+    // Inactive students stay visible to staff (so they can be reactivated) but not to teachers/students
+    const user = await userService.getUserByStudentId(studentId, { includeInactive: isStaffRole(req.user?.role) });
     if (!user) {
       throw new ApiError(httpStatus.NOT_FOUND, 'Student not found');
     }

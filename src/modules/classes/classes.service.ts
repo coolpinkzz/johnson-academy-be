@@ -559,7 +559,7 @@ export const bulkAddStudentsToClass = async (
 export const getStudentsByClassId = async (classesId: mongoose.Types.ObjectId): Promise<any[]> => {
   const classes = await Classes.findById(classesId).populate({
     path: 'students',
-    select: 'name email role gradeLevel profilePicture createdAt',
+    select: 'name email role gradeLevel profilePicture isActive createdAt',
   });
 
   if (!classes) {

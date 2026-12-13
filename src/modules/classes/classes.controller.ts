@@ -7,6 +7,11 @@ import pick from '../utils/pick';
 import { IOptions } from '../paginate/paginate';
 import * as classesService from './classes.service';
 import { classManagerRoles } from '../../config/roles';
+import { isInactiveStudent, omitInactiveStudents, shouldHideInactiveStudents } from './classes.util';
+
+/** Teachers and students never see deactivated students on rosters; staff still do. */
+const forViewer = <T extends object>(viewerRole: string | undefined, classes: T[]): T[] =>
+  shouldHideInactiveStudents(viewerRole) ? classes.map((cls) => omitInactiveStudents(cls)) : classes;
 
 const canManageClasses = (role?: string): boolean =>
   !!role && (classManagerRoles as readonly string[]).includes(role);
@@ -24,6 +29,7 @@ export const getClasses = catchAsync(async (req: Request, res: Response) => {
   const filter = pick(req.query, ['teacherId', 'teachers', 'courseId', 'name', 'branch', 'academicYear']);
   const options: IOptions = pick(req.query, ['sortBy', 'limit', 'page', 'projectBy']);
   const result = await classesService.queryClasses(filter, options);
+  result.results = forViewer(req.user?.role, result.results);
   res.send(result);
 });
 
@@ -33,21 +39,21 @@ export const getClass = catchAsync(async (req: Request, res: Response) => {
     if (!classes) {
       throw new ApiError(httpStatus.NOT_FOUND, 'Class not found');
     }
-    res.send(classes);
+    res.send(forViewer(req.user?.role, [classes])[0]);
   }
 });
 
 export const getClassesByTeacher = catchAsync(async (req: Request, res: Response) => {
   if (typeof req.params['teacherId'] === 'string') {
     const classes = await classesService.getClassesByTeacherId(new mongoose.Types.ObjectId(req.params['teacherId']));
-    res.send(classes);
+    res.send(forViewer(req.user?.role, classes));
   }
 });
 
 export const getClassesByCourse = catchAsync(async (req: Request, res: Response) => {
   if (typeof req.params['courseId'] === 'string') {
     const classes = await classesService.getClassesByCourseId(new mongoose.Types.ObjectId(req.params['courseId']));
-    res.send(classes);
+    res.send(forViewer(req.user?.role, classes));
   }
 });
 
@@ -80,15 +86,15 @@ export const deleteClasses = catchAsync(async (req: Request, res: Response) => {
   }
 });
 
-export const getAllClasses = catchAsync(async (_req: Request, res: Response) => {
+export const getAllClasses = catchAsync(async (req: Request, res: Response) => {
   const classes = await classesService.getAllClasses();
-  res.send(classes);
+  res.send(forViewer(req.user?.role, classes));
 });
 
 export const getStudentsByClass = catchAsync(async (req: Request, res: Response) => {
   if (typeof req.params['classesId'] === 'string') {
     const students = await classesService.getStudentsByClassId(new mongoose.Types.ObjectId(req.params['classesId']));
-    res.send(students);
+    res.send(shouldHideInactiveStudents(req.user?.role) ? students.filter((student) => !isInactiveStudent(student)) : students);
   }
 });
 

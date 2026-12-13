@@ -8,6 +8,7 @@ import { IOptions } from '../paginate/paginate';
 import { IUserDoc } from '../user/user.interfaces';
 import { canAccessStudentRollNumber, resolveStudentBranchScope } from '../user/rollNumber.util';
 import { queryStudentAuditLogs } from '../auditLog/auditLog.service';
+import { FEE_AUDIT_ENTITY_TYPES } from '../auditLog/auditLog.interfaces';
 import * as studentFeeService from './studentFee.service';
 import { PackageListFilter } from './studentFee.interfaces';
 
@@ -83,7 +84,7 @@ export const getStudentFeeHistory = catchAsync(async (req: Request, res: Respons
   const studentId = toObjectId(req.params['studentId'], 'studentId');
   assertCanAccessStudent(actor, await studentFeeService.getStudentById(studentId));
   const options: IOptions = pick(req.query, ['limit', 'page']);
-  res.send(await queryStudentAuditLogs(studentId, options));
+  res.send(await queryStudentAuditLogs(studentId, options, FEE_AUDIT_ENTITY_TYPES));
 });
 
 export const createPackage = catchAsync(async (req: Request, res: Response) => {

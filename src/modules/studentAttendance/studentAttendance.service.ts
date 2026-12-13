@@ -3,6 +3,7 @@ import mongoose from 'mongoose';
 import StudentAttendance from './studentAttendance.model';
 import ApiError from '../errors/ApiError';
 import { IOptions, QueryResult } from '../paginate/paginate';
+import User from '../user/user.model';
 import { UpdateStudentAttendanceBody, IStudentAttendanceDoc } from './studentAttendance.interfaces';
 
 /**
@@ -11,9 +12,23 @@ import { UpdateStudentAttendanceBody, IStudentAttendanceDoc } from './studentAtt
  * @param {Object} options - Query options
  * @returns {Promise<QueryResult>}
  */
-export const queryStudentAttendance = async (filter: Record<string, any>, options: IOptions): Promise<QueryResult> => {
-  const attendance = await StudentAttendance.paginate(filter, options);
+export const queryStudentAttendance = async (
+  filter: Record<string, any>,
+  options: IOptions,
+  { excludeInactive = false }: { excludeInactive?: boolean } = {}
+): Promise<QueryResult> => {
+  const scopedFilter = excludeInactive ? await withoutInactiveStudents(filter) : filter;
+  const attendance = await StudentAttendance.paginate(scopedFilter, options);
   return attendance;
+};
+
+/** Ids of deactivated students, whose attendance is hidden from teachers. */
+const getInactiveStudentIds = async (): Promise<mongoose.Types.ObjectId[]> =>
+  User.find({ role: 'student', isActive: false }).distinct('_id');
+
+const withoutInactiveStudents = async (filter: Record<string, any>): Promise<Record<string, any>> => {
+  const inactiveIds = await getInactiveStudentIds();
+  return inactiveIds.length === 0 ? filter : { $and: [filter, { studentId: { $nin: inactiveIds } }] };
 };
 
 /**
@@ -87,8 +102,12 @@ export const getAttendanceByStudent = async (studentId: mongoose.Types.ObjectId)
  * @param {mongoose.Types.ObjectId} classId
  * @returns {Promise<IStudentAttendanceDoc[]>}
  */
-export const getAttendanceByClass = async (classId: mongoose.Types.ObjectId): Promise<IStudentAttendanceDoc[]> => {
-  return StudentAttendance.find({ classId }).populate('studentId').populate('classId');
+export const getAttendanceByClass = async (
+  classId: mongoose.Types.ObjectId,
+  { excludeInactive = false }: { excludeInactive?: boolean } = {}
+): Promise<IStudentAttendanceDoc[]> => {
+  const filter = excludeInactive ? await withoutInactiveStudents({ classId }) : { classId };
+  return StudentAttendance.find(filter).populate('studentId').populate('classId');
 };
 
 /**

@@ -72,6 +72,14 @@ router
   );
 
 router
+  .route('/:userId/deactivate')
+  .post(auth('manageUsers'), validate(userValidation.deactivateUser), userController.deactivateStudent);
+
+router
+  .route('/:userId/activate')
+  .post(auth('manageUsers'), validate(userValidation.activateUser), userController.activateStudent);
+
+router
   .route('/:userId/profile-card')
   .post(auth('updateProfile'), validate(userValidation.completeProfileCard), userController.completeProfileCard);
 
@@ -312,6 +320,85 @@ export default router;
  *     responses:
  *       "200":
  *         description: No content
+ *       "401":
+ *         $ref: '#/components/responses/Unauthorized'
+ *       "403":
+ *         $ref: '#/components/responses/Forbidden'
+ *       "404":
+ *         $ref: '#/components/responses/NotFound'
+ */
+
+/**
+ * @swagger
+ * /users/{userId}/deactivate:
+ *   post:
+ *     summary: Deactivate a student
+ *     description: >
+ *       Staff only (admin, aqsd, master), within their branch access. The student can no longer log in,
+ *       existing sessions are ended, and they are hidden from teacher attendance and roster views.
+ *       All academic and fee data is kept. Deactivating an already inactive student is a no-op.
+ *     tags: [Users]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: userId
+ *         required: true
+ *         schema:
+ *           type: string
+ *         description: Student id
+ *     requestBody:
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               reason:
+ *                 type: string
+ *                 maxLength: 300
+ *                 description: Optional note, recorded in the audit log
+ *     responses:
+ *       "200":
+ *         description: OK
+ *         content:
+ *           application/json:
+ *             schema:
+ *                $ref: '#/components/schemas/User'
+ *       "400":
+ *         $ref: '#/components/responses/BadRequest'
+ *       "401":
+ *         $ref: '#/components/responses/Unauthorized'
+ *       "403":
+ *         $ref: '#/components/responses/Forbidden'
+ *       "404":
+ *         $ref: '#/components/responses/NotFound'
+ */
+
+/**
+ * @swagger
+ * /users/{userId}/activate:
+ *   post:
+ *     summary: Reactivate a student
+ *     description: Staff only (admin, aqsd, master), within their branch access. Restores login and roster visibility.
+ *     tags: [Users]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: userId
+ *         required: true
+ *         schema:
+ *           type: string
+ *         description: Student id
+ *     responses:
+ *       "200":
+ *         description: OK
+ *         content:
+ *           application/json:
+ *             schema:
+ *                $ref: '#/components/schemas/User'
+ *       "400":
+ *         $ref: '#/components/responses/BadRequest'
  *       "401":
  *         $ref: '#/components/responses/Unauthorized'
  *       "403":

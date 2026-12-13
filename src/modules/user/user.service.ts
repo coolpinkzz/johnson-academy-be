@@ -1,5 +1,5 @@
 import httpStatus from 'http-status';
-import mongoose from 'mongoose';
+import mongoose, { UpdateQuery } from 'mongoose';
 import User from './user.model';
 import Classes from '../classes/classes.model';
 import Course from '../course/course.model';
@@ -20,6 +20,9 @@ import StudentProgress from '../studentProgress/studentProgress.model';
 import StudentAttendance from '../studentAttendance/studentAttendance.model';
 import MRT from '../mrt/mrt.model';
 import Token from '../token/token.model';
+import DeviceToken from '../push/push.model';
+import { recordAudit } from '../auditLog/auditLog.service';
+import { DEACTIVATION_REASON_MAX_LENGTH } from './user.constants';
 
 type AdmissionInput = {
   role: string;
@@ -576,18 +579,103 @@ export const getTeachersByDepartment = async (department: string): Promise<IUser
   return User.find({ role: 'teacher', department, isActive: true }).sort({ createdAt: -1 });
 };
 
+export type SetActiveStatusInput = {
+  isActive: boolean;
+  actorId: mongoose.Types.ObjectId;
+  /** Optional note recorded with a deactivation; ignored on reactivation. */
+  reason?: string | undefined;
+};
+
+const buildActiveStatusUpdate = ({ isActive, actorId, reason }: SetActiveStatusInput): UpdateQuery<IUserDoc> => {
+  if (isActive) {
+    return { $set: { isActive: true }, $unset: { deactivatedAt: 1, deactivatedBy: 1, deactivationReason: 1 } };
+  }
+  const note = reason?.trim();
+  return {
+    $set: {
+      isActive: false,
+      deactivatedAt: new Date(),
+      deactivatedBy: actorId,
+      ...(note ? { deactivationReason: note } : {}),
+    },
+    ...(note ? {} : { $unset: { deactivationReason: 1 } }),
+  };
+};
+
+/**
+ * Activate or deactivate any user. Role and permission rules belong to the caller (controller).
+ *
+ * Deactivating keeps all academic and fee data, but ends the user's sessions: refresh/reset tokens
+ * and push device tokens are removed, and the auth middleware rejects any access token that is
+ * still in circulation. Calling it with the current state is a no-op.
+ */
+export const setUserActiveStatus = async (
+  userId: mongoose.Types.ObjectId,
+  input: SetActiveStatusInput
+): Promise<IUserDoc> => {
+  const reason = input.reason?.trim();
+  if (reason && reason.length > DEACTIVATION_REASON_MAX_LENGTH) {
+    throw new ApiError(httpStatus.BAD_REQUEST, `Reason must be at most ${DEACTIVATION_REASON_MAX_LENGTH} characters`);
+  }
+
+  const session = await mongoose.startSession();
+  try {
+    const result: { user: IUserDoc | null } = { user: null };
+
+    await session.withTransaction(async () => {
+      const current = await User.findById(userId).session(session);
+      if (!current) {
+        throw new ApiError(httpStatus.NOT_FOUND, 'User not found');
+      }
+      if ((current.isActive !== false) === input.isActive) {
+        result.user = current;
+        return;
+      }
+
+      result.user = await User.findByIdAndUpdate(userId, buildActiveStatusUpdate(input), { new: true, session });
+
+      if (!input.isActive) {
+        await Token.deleteMany({ user: userId }, { session });
+        await DeviceToken.deleteMany({ userId }, { session });
+      }
+
+      await recordAudit(
+        {
+          entityType: 'User',
+          entityId: userId,
+          studentId: userId,
+          action: input.isActive ? 'reactivate' : 'deactivate',
+          actorId: input.actorId,
+          changes: [{ field: 'isActive', from: !input.isActive, to: input.isActive }],
+          ...(!input.isActive && reason ? { reason } : {}),
+        },
+        session
+      );
+    });
+
+    if (!result.user) {
+      throw new ApiError(httpStatus.NOT_FOUND, 'User not found');
+    }
+    return result.user;
+  } finally {
+    await session.endSession();
+  }
+};
+
 /**
  * Get user by student ID
  * @param {string} studentId
  * @returns {Promise<IUserDoc | null>}
  */
 export const getUserByStudentId = async (
-  studentId: string
+  studentId: string,
+  options: { includeInactive?: boolean } = {}
 ): Promise<{ rollNumber?: string | null } | null> => {
-  const user = await User.findOne({ _id: studentId, isActive: true })
+  const user = await User.findOne({ _id: studentId, ...(options.includeInactive ? {} : { isActive: true }) })
     .populate('classes')
     .populate('courses')
-    .populate('progress');
+    .populate('progress')
+    .populate({ path: 'deactivatedBy', select: 'name' });
   if (!user) return null;
   const [withClasses] = await attachEnrolledClasses([user]);
   return (withClasses ?? null) as { rollNumber?: string | null } | null;

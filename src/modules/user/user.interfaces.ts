@@ -24,6 +24,10 @@ export interface IUser {
   enrollmentDate?: Date;
   graduationDate?: Date;
   isActive: boolean;
+  /** Set while deactivated; use the activate/deactivate endpoints rather than writing these directly. */
+  deactivatedAt?: Date;
+  deactivatedBy?: mongoose.Types.ObjectId;
+  deactivationReason?: string;
   isCompleteProfile: boolean;
   profilePicture?: string;
   phoneNumber?: string;

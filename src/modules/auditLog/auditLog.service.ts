@@ -1,7 +1,7 @@
 import mongoose from 'mongoose';
 import { IOptions, QueryResult } from '../paginate/paginate';
 import AuditLog from './auditLog.model';
-import { AuditValue, IAuditChange, NewAuditLog } from './auditLog.interfaces';
+import { AuditEntityType, AuditValue, IAuditChange, NewAuditLog } from './auditLog.interfaces';
 
 const toComparable = (value: unknown): AuditValue => {
   if (value === undefined || value === null) return null;
@@ -39,9 +39,13 @@ export const recordAudit = async (entry: NewAuditLog, session?: mongoose.ClientS
   await AuditLog.create([{ ...entry, at: new Date() }], session ? { session } : {});
 };
 
-export const queryStudentAuditLogs = async (studentId: mongoose.Types.ObjectId, options: IOptions): Promise<QueryResult> => {
+export const queryStudentAuditLogs = async (
+  studentId: mongoose.Types.ObjectId,
+  options: IOptions,
+  entityTypes?: readonly AuditEntityType[]
+): Promise<QueryResult> => {
   const result = await AuditLog.paginate(
-    { studentId },
+    { studentId, ...(entityTypes ? { entityType: { $in: entityTypes } } : {}) },
     { ...options, sortBy: options.sortBy ?? 'at:desc', projectBy: options.projectBy ?? '' }
   );
   await AuditLog.populate(result.results, { path: 'actorId', select: 'name email role' });

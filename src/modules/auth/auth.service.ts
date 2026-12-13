@@ -6,6 +6,7 @@ import tokenTypes from '../token/token.types';
 import { getUserByEmail, getUserById, updateUserById } from '../user/user.service';
 import { IUserDoc, IUserWithTokens } from '../user/user.interfaces';
 import { generateAuthTokens, verifyToken } from '../token/token.service';
+import { ACCOUNT_DEACTIVATED_MESSAGE } from '../user/user.constants';
 
 /**
  * Login with username and password
@@ -17,6 +18,10 @@ export const loginUserWithEmailAndPassword = async (email: string, password: str
   const user = await getUserByEmail(email);
   if (!user || !(await user.isPasswordMatch(password))) {
     throw new ApiError(httpStatus.UNAUTHORIZED, 'Incorrect email or password');
+  }
+  // Checked after the password so account status is never revealed to someone without credentials
+  if (user.isActive === false) {
+    throw new ApiError(httpStatus.FORBIDDEN, ACCOUNT_DEACTIVATED_MESSAGE);
   }
   return user;
 };
@@ -43,7 +48,7 @@ export const refreshAuth = async (refreshToken: string): Promise<IUserWithTokens
   try {
     const refreshTokenDoc = await verifyToken(refreshToken, tokenTypes.REFRESH);
     const user = await getUserById(new mongoose.Types.ObjectId(refreshTokenDoc.user));
-    if (!user) {
+    if (!user || user.isActive === false) {
       throw new Error();
     }
     await refreshTokenDoc.deleteOne();

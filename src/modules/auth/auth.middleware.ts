@@ -4,12 +4,17 @@ import httpStatus from 'http-status';
 import ApiError from '../errors/ApiError';
 import { roleRights } from '../../config/roles';
 import { IUserDoc } from '../user/user.interfaces';
+import { ACCOUNT_DEACTIVATED_MESSAGE } from '../user/user.constants';
 
 const verifyCallback =
   (req: Request, resolve: any, reject: any, requiredRights: string[]) =>
   async (err: Error, user: IUserDoc, info: string) => {
     if (err || info || !user) {
       return reject(new ApiError(httpStatus.UNAUTHORIZED, 'Please authenticate'));
+    }
+    // Tokens never expire, so a deactivated account is cut off here on every request.
+    if (user.isActive === false) {
+      return reject(new ApiError(httpStatus.UNAUTHORIZED, ACCOUNT_DEACTIVATED_MESSAGE));
     }
     req.user = user;
 

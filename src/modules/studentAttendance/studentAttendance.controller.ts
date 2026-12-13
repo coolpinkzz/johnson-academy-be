@@ -6,11 +6,14 @@ import ApiError from '../errors/ApiError';
 import pick from '../utils/pick';
 import { IOptions } from '../paginate/paginate';
 import * as studentAttendanceService from './studentAttendance.service';
+import { shouldHideInactiveStudents } from '../classes/classes.util';
 
 export const getStudentAttendance = catchAsync(async (req: Request, res: Response) => {
   const filter = pick(req.query, ['studentId', 'classId']);
   const options: IOptions = pick(req.query, ['sortBy', 'limit', 'page', 'projectBy']);
-  const result = await studentAttendanceService.queryStudentAttendance(filter, options);
+  const result = await studentAttendanceService.queryStudentAttendance(filter, options, {
+    excludeInactive: shouldHideInactiveStudents(req.user?.role),
+  });
   res.send(result);
 });
 
@@ -68,7 +71,9 @@ export const getAttendanceByStudent = catchAsync(async (req: Request, res: Respo
 export const getAttendanceByClass = catchAsync(async (req: Request, res: Response) => {
   const { classId } = req.params;
   if (typeof classId === 'string') {
-    const attendance = await studentAttendanceService.getAttendanceByClass(new mongoose.Types.ObjectId(classId));
+    const attendance = await studentAttendanceService.getAttendanceByClass(new mongoose.Types.ObjectId(classId), {
+      excludeInactive: shouldHideInactiveStudents(req.user?.role),
+    });
     res.send(attendance);
   }
 });

@@ -118,7 +118,7 @@ export const generateAuthTokens = async (user: IUserDoc): Promise<AccessAndRefre
  */
 export const generateResetPasswordToken = async (email: string): Promise<string> => {
   const user = await userService.getUserByEmail(email);
-  if (!user) {
+  if (!user || user.isActive === false) {
     throw new ApiError(httpStatus.NO_CONTENT, '');
   }
   const expires = moment().add(config.jwt.resetPasswordExpirationMinutes, 'minutes');

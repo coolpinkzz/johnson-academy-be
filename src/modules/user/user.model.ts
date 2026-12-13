@@ -7,6 +7,7 @@ import { roles } from '../../config/roles';
 import { IUserDoc, IUserModel } from './user.interfaces';
 import { isValidRollNumber, ROLL_NUMBER_ERROR_MESSAGE } from './rollNumber.util';
 import { GENDERS, REFERRAL_SOURCES } from './admission.constants';
+import { DEACTIVATION_REASON_MAX_LENGTH } from './user.constants';
 
 /** Required only while creating a student, so existing records can still be saved. */
 const requiredForNewStudent = (message: string) =>
@@ -145,6 +146,19 @@ const userSchema = new mongoose.Schema<IUserDoc, IUserModel>(
     isActive: {
       type: Boolean,
       default: true,
+    },
+    /** Set while the account is deactivated; cleared on reactivation. */
+    deactivatedAt: {
+      type: Date,
+    },
+    deactivatedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+    },
+    deactivationReason: {
+      type: String,
+      trim: true,
+      maxlength: DEACTIVATION_REASON_MAX_LENGTH,
     },
     isCompleteProfile: {
       type: Boolean,

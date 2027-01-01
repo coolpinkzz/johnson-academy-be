@@ -19,6 +19,7 @@ import compensationRoute from './compensation.route';
 import pushRoute from './push.route';
 import studentFeeRoute from './studentFee.route';
 import ticketRoute from './ticket.route';
+import attendanceTrackingRoute from '../../modules/attendanceTracking/attendanceTracking.route';
 
 const router = express.Router();
 
@@ -63,6 +64,10 @@ const defaultIRoute: IRoute[] = [
   {
     path: '/student-attendance',
     route: studentAttendanceRoute,
+  },
+  {
+    path: '/attendance-tracking',
+    route: attendanceTrackingRoute,
   },
   {
     path: '/mrt',

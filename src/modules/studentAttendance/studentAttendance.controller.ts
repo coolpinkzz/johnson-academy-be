@@ -33,7 +33,8 @@ export const updateStudentAttendance = catchAsync(async (req: Request, res: Resp
   if (typeof req.params['attendanceId'] === 'string') {
     const attendance = await studentAttendanceService.updateStudentAttendanceById(
       new mongoose.Types.ObjectId(req.params['attendanceId']),
-      req.body
+      req.body,
+      req.user.id
     );
     res.send(attendance);
   }
@@ -87,7 +88,8 @@ export const markAttendancePresent = catchAsync(async (req: Request, res: Respon
       new mongoose.Types.ObjectId(attendanceId),
       new mongoose.Types.ObjectId(studentId),
       new mongoose.Types.ObjectId(classId),
-      new Date(date)
+      new Date(date),
+      req.user.id
     );
     res.send(attendance);
   }
@@ -102,7 +104,8 @@ export const markAttendanceAbsent = catchAsync(async (req: Request, res: Respons
       new mongoose.Types.ObjectId(attendanceId),
       new mongoose.Types.ObjectId(studentId),
       new mongoose.Types.ObjectId(classId),
-      new Date(date)
+      new Date(date),
+      req.user.id
     );
     res.send(attendance);
   }
@@ -117,7 +120,8 @@ export const clearAttendanceForDate = catchAsync(async (req: Request, res: Respo
       new mongoose.Types.ObjectId(attendanceId),
       new mongoose.Types.ObjectId(studentId),
       new mongoose.Types.ObjectId(classId),
-      new Date(date)
+      new Date(date),
+      req.user.id
     );
     res.send(attendance);
   }

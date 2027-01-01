@@ -407,11 +407,35 @@ export const aggregateByTeacher = (
       .sort((left, right) => compareBranches(left.branch, right.branch));
     const teacherName =
       teacherId === UNASSIGNED_TEACHER_ID ? 'Unassigned' : teacherNames.get(teacherId) ?? 'Unknown teacher';
+    const mrtRows = group.filter((fact) => fact.status === 'submitted' && fact.submittedAt);
+    let mrtOnTime = 0;
+    let mrtLate = 0;
+    let lastMrtSubmittedAt: string | null = null;
+    for (const fact of mrtRows) {
+      if (!fact.submittedAt) continue;
+      const submittedAt = new Date(fact.submittedAt);
+      if (Number.isNaN(submittedAt.getTime())) continue;
+      const [yearText, monthText] = fact.month.split('-');
+      const year = Number(yearText);
+      const month = Number(monthText);
+      if (!year || !month) continue;
+      const deadline = new Date(Date.UTC(year, month, 5, 18, 29, 59, 999));
+      if (submittedAt.getTime() <= deadline.getTime()) mrtOnTime += 1;
+      else mrtLate += 1;
+      if (lastMrtSubmittedAt == null || fact.submittedAt > lastMrtSubmittedAt) {
+        lastMrtSubmittedAt = fact.submittedAt;
+      }
+    }
+    const completedMrtCount = mrtOnTime + mrtLate;
     return {
       teacherId,
       teacherName,
       branches,
       ...summarizeFacts(group),
+      mrtOnTime,
+      mrtLate,
+      mrtOnTimeRate: completionPercentage(mrtOnTime, completedMrtCount),
+      lastMrtSubmittedAt,
     };
   });
 };

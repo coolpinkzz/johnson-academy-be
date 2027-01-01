@@ -5,6 +5,7 @@ import { BRANCH_QUERY_VALUES } from './rollNumber.util';
 import { roles } from '../../config/roles';
 import { DEACTIVATION_REASON_MAX_LENGTH } from './user.constants';
 import { studentAdmissionCreateFields, studentAdmissionUpdateFields } from './admission.validation';
+import { FEE_PROFILE_STATUSES } from '../studentFee/studentFee.util';
 
 const branchAccessNumbers = BRANCH_QUERY_VALUES.map((v) => Number(v));
 
@@ -99,6 +100,7 @@ export const getUsers = {
     role: Joi.string().valid(...roles),
     rollNumber: Joi.string(),
     branch: Joi.string().valid(...BRANCH_QUERY_VALUES),
+    feeStatus: Joi.string().valid(...FEE_PROFILE_STATUSES),
     department: Joi.string(),
     gradeLevel: Joi.string(),
     isActive: Joi.boolean(),
@@ -106,6 +108,16 @@ export const getUsers = {
     projectBy: Joi.string(),
     limit: Joi.number().integer(),
     page: Joi.number().integer(),
+  }),
+};
+
+export const getStudentCounts = {
+  query: Joi.object().keys({
+    name: Joi.string().allow(''),
+    rollNumber: Joi.string().allow(''),
+    branch: Joi.string().valid(...BRANCH_QUERY_VALUES),
+    isActive: Joi.boolean(),
+    feeStatus: Joi.string().valid(...FEE_PROFILE_STATUSES),
   }),
 };
 

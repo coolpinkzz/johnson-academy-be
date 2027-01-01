@@ -15,14 +15,40 @@ const studentAttendanceSchema = new mongoose.Schema<IStudentAttendanceDoc, IStud
       ref: 'Classes',
       required: true,
     },
-    presentDates: [{
-      type: Date,
-      default: [],
-    }],
-    absentDates: [{
-      type: Date,
-      default: [],
-    }],
+    presentDates: [
+      {
+        type: Date,
+        default: [],
+      },
+    ],
+    absentDates: [
+      {
+        type: Date,
+        default: [],
+      },
+    ],
+    markingHistory: [
+      {
+        date: {
+          type: Date,
+          required: true,
+        },
+        status: {
+          type: String,
+          enum: ['present', 'absent', 'cleared'],
+          required: true,
+        },
+        markedAt: {
+          type: Date,
+          required: true,
+          default: Date.now,
+        },
+        markedBy: {
+          type: mongoose.Schema.Types.ObjectId,
+          ref: 'User',
+        },
+      },
+    ],
     joiningDate: {
       type: Date,
       required: true,
@@ -31,11 +57,13 @@ const studentAttendanceSchema = new mongoose.Schema<IStudentAttendanceDoc, IStud
     lastDate: {
       type: Date,
     },
-    classesInOneWeek: [{
-      type: String,
-      enum: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'],
-      default: [],
-    }],
+    classesInOneWeek: [
+      {
+        type: String,
+        enum: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'],
+        default: [],
+      },
+    ],
   },
   {
     timestamps: true,
@@ -49,6 +77,9 @@ studentAttendanceSchema.plugin(paginate);
 // Create compound index for studentId and classId to ensure unique combination
 studentAttendanceSchema.index({ studentId: 1, classId: 1 }, { unique: true });
 
-const StudentAttendance = mongoose.model<IStudentAttendanceDoc, IStudentAttendanceModel>('StudentAttendance', studentAttendanceSchema);
+const StudentAttendance = mongoose.model<IStudentAttendanceDoc, IStudentAttendanceModel>(
+  'StudentAttendance',
+  studentAttendanceSchema
+);
 
-export default StudentAttendance; 
+export default StudentAttendance;

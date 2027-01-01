@@ -14,7 +14,7 @@ export const REPORTING_NOTES = [
   'A report is submitted when a scored MRT record exists.',
   'Absent means the teacher marked the student as not available for that month, so no marks were given.',
   'Missing means no MRT record for an expected enrollment-month.',
-  'Completion treats scored and absent records as filled. Score averages use scored MRTs only.',
+  'The Dashboard completion rate treats submitted and absent reports as filled. The Inspection Report submission rate counts submitted reports only. Score averages use submitted MRTs only.',
   'Inactive students are excluded. Removing an enrollment deletes its MRT rows, so departed students are not historical pending reports.',
   'A class with more than one teacher is counted once in the summary and once for each teacher.',
   'Leaderboard score is the mean total (out of 30) and mean average (out of 5) of submitted MRTs. Missing and absent reports are left out of the average.',
@@ -135,6 +135,10 @@ export interface TeacherLeaderboardRow extends MetricSnapshot {
   teacherId: string;
   teacherName: string;
   branches: TeacherBranchRef[];
+  mrtOnTime: number;
+  mrtLate: number;
+  mrtOnTimeRate: number | null;
+  lastMrtSubmittedAt: string | null;
 }
 
 export interface MonthLeaderboardRow extends ReportCountSnapshot {

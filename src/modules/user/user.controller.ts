@@ -8,8 +8,14 @@ import { IOptions } from '../paginate/paginate';
 import * as userService from './user.service';
 import { roleRights, staffRoles } from '../../config/roles';
 import { studentFeeService } from '../studentFee';
-import { canAccessStudentRollNumber, resolveStudentBranchScope } from './rollNumber.util';
+import { FEE_PROFILE_STATUSES, type FeeProfileStatus } from '../studentFee/studentFee.util';
+import {
+  BRANCH_QUERY_VALUES,
+  canAccessStudentRollNumber,
+  resolveStudentBranchScope,
+} from './rollNumber.util';
 import { IUserDoc } from './user.interfaces';
+import { calculateStudentCounts, parseStudentIsActiveFilter, StudentCountRow } from './studentCounts.util';
 
 const isStaffRole = (role: unknown): role is (typeof staffRoles)[number] =>
   typeof role === 'string' && (staffRoles as readonly string[]).includes(role);
@@ -131,6 +137,28 @@ export const createUser = catchAsync(async (req: Request, res: Response) => {
 export const getUsers = catchAsync(async (req: Request, res: Response) => {
   const filter = pick(req.query, ['name', 'role', 'rollNumber', 'branch', 'isActive']);
   applyStudentBranchAccess(req, filter);
+  const feeStatusQuery = req.query['feeStatus'];
+  const feeStatusFilter = typeof feeStatusQuery === 'string' ? feeStatusQuery : undefined;
+  if (feeStatusFilter && !canReadStudentFees(req.user?.role)) {
+    throw new ApiError(httpStatus.FORBIDDEN, 'You do not have access to student fee data');
+  }
+  if (feeStatusFilter && filter['role'] !== 'student') {
+    throw new ApiError(httpStatus.BAD_REQUEST, 'Fee status filtering is only available for students');
+  }
+
+  let feeStatuses: Map<string, FeeProfileStatus> | undefined;
+  if (feeStatusFilter) {
+    const candidates = await userService.getStudentCountCandidates(filter);
+    feeStatuses = await studentFeeService.getFeeProfileStatusByStudent(
+      candidates.map((student) => student._id)
+    );
+    filter['_id'] = {
+      $in: candidates
+        .filter((student) => (feeStatuses?.get(student._id.toString()) ?? 'none') === feeStatusFilter)
+        .map((student) => student._id),
+    };
+  }
+
   const options: IOptions = pick(req.query, ['sortBy', 'limit', 'page', 'projectBy']);
   const result = await userService.queryUsers(filter, options);
 
@@ -140,14 +168,84 @@ export const getUsers = catchAsync(async (req: Request, res: Response) => {
       const id = readUserId(user);
       return id && mongoose.Types.ObjectId.isValid(id) ? [new mongoose.Types.ObjectId(id)] : [];
     });
-    const statuses = await studentFeeService.getFeeProfileStatusByStudent(studentIds);
+    const resultStatuses =
+      feeStatuses ?? (await studentFeeService.getFeeProfileStatusByStudent(studentIds));
     result.results = users.map((user) => {
       const id = readUserId(user);
-      return { ...user, feeProfileStatus: id ? (statuses.get(id) ?? 'none') : 'none' };
+      return { ...user, feeProfileStatus: id ? (resultStatuses.get(id) ?? 'none') : 'none' };
     }) as unknown as typeof result.results;
   }
 
   res.send(result);
+});
+
+export const getStudentCounts = catchAsync(async (req: Request, res: Response) => {
+  const actor = req.user;
+  const requestedBranch = typeof req.query['branch'] === 'string' ? req.query['branch'] : undefined;
+  const requestedScope = resolveStudentBranchScope(
+    {
+      role: actor?.role,
+      ...(actor?.branchAccess != null ? { branchAccess: actor.branchAccess } : {}),
+    },
+    requestedBranch
+  );
+  if (requestedBranch && requestedScope.type === 'none') {
+    throw new ApiError(httpStatus.FORBIDDEN, 'You do not have access to this student branch');
+  }
+
+  const actorScope = resolveStudentBranchScope({
+    role: actor?.role,
+    ...(actor?.branchAccess != null ? { branchAccess: actor.branchAccess } : {}),
+  });
+  const visibleBranches =
+    actorScope.type === 'all'
+      ? BRANCH_QUERY_VALUES
+      : actorScope.type === 'branches'
+        ? actorScope.branches
+        : [];
+  const filter = {
+    role: 'student',
+    ...pick(req.query, ['name', 'rollNumber']),
+    ...(actorScope.type === 'none'
+      ? { branchIn: [] }
+      : actorScope.type === 'branches'
+        ? { branchIn: actorScope.branches }
+        : {}),
+  };
+  const candidates = await userService.getStudentCountCandidates(filter);
+
+  const canReadFees = canReadStudentFees(actor?.role);
+  const feeStatusQuery = req.query['feeStatus'];
+  const requestedFeeStatus =
+    typeof feeStatusQuery === 'string'
+      ? FEE_PROFILE_STATUSES.find((status) => status === feeStatusQuery)
+      : undefined;
+  if (feeStatusQuery != null && !canReadFees) {
+    throw new ApiError(httpStatus.FORBIDDEN, 'You do not have access to student fee data');
+  }
+
+  const feeStatuses = canReadFees
+    ? await studentFeeService.getFeeProfileStatusByStudent(candidates.map((student) => student._id))
+    : new Map<string, FeeProfileStatus>();
+  const rows: StudentCountRow[] = candidates.map((student) => ({
+    ...(student.rollNumber !== undefined ? { rollNumber: student.rollNumber } : {}),
+    ...(student.isActive !== undefined ? { isActive: student.isActive } : {}),
+    feeProfileStatus: feeStatuses.get(student._id.toString()) ?? 'none',
+  }));
+  const isActive = parseStudentIsActiveFilter(req.query['isActive']);
+
+  res.send(
+    calculateStudentCounts(
+      rows,
+      {
+        ...(requestedBranch ? { branch: requestedBranch } : {}),
+        ...(isActive != null ? { isActive } : {}),
+        ...(requestedFeeStatus ? { feeStatus: requestedFeeStatus } : {}),
+      },
+      visibleBranches,
+      canReadFees
+    )
+  );
 });
 
 export const getUser = catchAsync(async (req: Request, res: Response) => {

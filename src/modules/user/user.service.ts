@@ -207,13 +207,7 @@ const attachEnrolledClasses = async (students: EnrollableUser[]): Promise<Record
   });
 };
 
-/**
- * Query for users
- * @param {Object} filter - Mongo filter
- * @param {Object} options - Query options
- * @returns {Promise<QueryResult>}
- */
-export const queryUsers = async (filter: Record<string, any>, options: IOptions): Promise<QueryResult> => {
+const buildUserQueryFilter = (filter: Record<string, any>): Record<string, any> => {
   // Transform the filter to handle partial name matching
   const transformedFilter = { ...filter };
   const branch = transformedFilter['branch'];
@@ -268,6 +262,32 @@ export const queryUsers = async (filter: Record<string, any>, options: IOptions)
   if (andClauses.length > 0) {
     transformedFilter['$and'] = andClauses;
   }
+
+  return transformedFilter;
+};
+
+export type StudentCountCandidate = {
+  _id: mongoose.Types.ObjectId;
+  rollNumber?: string | null;
+  isActive?: boolean;
+};
+
+export const getStudentCountCandidates = async (
+  filter: Record<string, any>,
+): Promise<StudentCountCandidate[]> =>
+  User.find(buildUserQueryFilter(filter))
+    .select({ rollNumber: 1, isActive: 1 })
+    .lean<StudentCountCandidate[]>()
+    .exec();
+
+/**
+ * Query for users
+ * @param {Object} filter - Mongo filter
+ * @param {Object} options - Query options
+ * @returns {Promise<QueryResult>}
+ */
+export const queryUsers = async (filter: Record<string, any>, options: IOptions): Promise<QueryResult> => {
+  const transformedFilter = buildUserQueryFilter(filter);
 
   // If filtering by teacher role, populate courses
   const queryOptions = { ...options };

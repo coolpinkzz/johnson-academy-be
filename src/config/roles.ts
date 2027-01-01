@@ -38,6 +38,8 @@ const classesRights = [
 
 const attendanceRights = ['getAttendance', 'manageAttendance'] as const;
 
+const attendanceTrackingRights = ['viewAttendanceTracking', 'manageAttendanceTracking'] as const;
+
 const monthlyReportRights = ['getMRT', 'manageMRT'] as const;
 
 const compensationRights = ['getCompensationBookings', 'manageCompensationBookings'] as const;
@@ -57,6 +59,7 @@ const allRoles = {
     ...contentRights,
     ...classesRights,
     ...attendanceRights,
+    ...attendanceTrackingRights,
     ...monthlyReportRights,
     ...compensationRights,
     ...studentFeeRights,
@@ -70,6 +73,7 @@ const allRoles = {
     ...contentRights,
     ...classesRights,
     ...attendanceRights,
+    ...attendanceTrackingRights,
     ...monthlyReportRights,
     ...compensationRights,
     ...ticketStaffRights,
@@ -82,6 +86,7 @@ const allRoles = {
     ...contentRights,
     ...classesRights,
     ...attendanceRights,
+    ...attendanceTrackingRights,
     ...monthlyReportRights,
     ...compensationRights,
     ...noticeBoardRights,

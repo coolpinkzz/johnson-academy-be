@@ -6,6 +6,12 @@ export interface IStudentAttendance {
   classId: mongoose.Types.ObjectId;
   presentDates: Date[];
   absentDates: Date[];
+  markingHistory?: Array<{
+    date: Date;
+    status: 'present' | 'absent' | 'cleared';
+    markedAt: Date;
+    markedBy?: mongoose.Types.ObjectId;
+  }>;
   joiningDate: Date;
   lastDate?: Date;
   classesInOneWeek: string[];
@@ -19,4 +25,4 @@ export interface IStudentAttendanceModel extends Model<IStudentAttendanceDoc> {
 
 export type UpdateStudentAttendanceBody = Partial<IStudentAttendance>;
 
-export type NewStudentAttendance = IStudentAttendance; 
+export type NewStudentAttendance = IStudentAttendance;

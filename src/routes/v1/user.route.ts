@@ -51,6 +51,10 @@ router
 router.route('/role').get(auth('getUsers'), validate(userValidation.getUsersByRole), userController.getUsersByRole);
 
 router
+  .route('/students/counts')
+  .get(auth('getUsers'), validate(userValidation.getStudentCounts), userController.getStudentCounts);
+
+router
   .route('/students/grade')
   .get(auth('getStudents'), validate(userValidation.getStudentsByGradeLevel), userController.getStudentsByGradeLevel);
 
